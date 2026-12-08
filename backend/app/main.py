@@ -1,7 +1,9 @@
 import os
+from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 
 from app.core.config import settings
 from app.database.db import init_db
@@ -53,14 +55,36 @@ def create_app() -> FastAPI:
     def on_startup():
         init_db()
 
-    @app.get("/")
-    def root():
-        return {
-            "name": settings.APP_NAME,
-            "message": "Bienvenue sur l'API VISIONA.",
-            "docs": "/docs",
-            "health": "/api/health",
-        }
+    # Serve built frontend (production / single-container deploy)
+    static_dir = Path(__file__).resolve().parents[2] / "static"
+    index_file = static_dir / "index.html"
+    if index_file.exists():
+        assets_dir = static_dir / "assets"
+        if assets_dir.exists():
+            app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+
+        @app.get("/")
+        def root_frontend():
+            return FileResponse(str(index_file))
+
+        @app.get("/{full_path:path}")
+        def spa_fallback(full_path: str):
+            # Don't intercept API/docs/uploads
+            if full_path.startswith(("api", "uploads", "docs", "redoc", "openapi.json")):
+                return {"detail": "Not found"}
+            target = static_dir / full_path
+            if target.is_file():
+                return FileResponse(str(target))
+            return FileResponse(str(index_file))
+    else:
+        @app.get("/")
+        def root():
+            return {
+                "name": settings.APP_NAME,
+                "message": "Bienvenue sur l'API VISIONA.",
+                "docs": "/docs",
+                "health": "/api/health",
+            }
 
     return app
 
