@@ -56,7 +56,12 @@ def create_app() -> FastAPI:
         init_db()
 
     # Serve built frontend (production / single-container deploy)
-    static_dir = Path(__file__).resolve().parents[2] / "static"
+    candidates = [
+        Path(__file__).resolve().parents[1] / "static",  # /app/static when code is at /app/app/main.py
+        Path(__file__).resolve().parents[2] / "static",  # project-root/static
+        Path.cwd() / "static",
+    ]
+    static_dir = next((p for p in candidates if (p / "index.html").exists()), candidates[0])
     index_file = static_dir / "index.html"
     if index_file.exists():
         assets_dir = static_dir / "assets"
